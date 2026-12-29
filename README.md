@@ -156,6 +156,7 @@ sideward anisette list | sideward anisette set ani3.stikstore.app
 |---|---|
 | `-80045` / `-80046` "This action cannot be completed at this time" | Anisette data rejected. Leave automatic fallback on, or `sideward anisette set` another Mac server |
 | `-22406` | Wrong Apple ID or password. Use your real password, not an app-specific one |
+| `503 Service Temporarily Unavailable` from `gsa.apple.com` | Apple's sign-in server is refusing logins from this computer for now, usually after many sign-in attempts in a short time. Wait 30–60 minutes without signing in or re-signing; each try restarts the wait. AutoRefresh backs off by itself (30 minutes, doubling up to 4 hours) |
 | `-36607` | Apple is rate-limiting this login. Wait a few minutes |
 | "Could not reach usbmuxd" | Windows: install iTunes from apple.com. Linux: start `usbmuxd`. Wi-Fi direct still works |
 | Wi-Fi install fails with "device socket io failed" | The phone dropped the Wi-Fi connection. Sideward keeps it alive with iOS's heartbeat service and retries twice; if it still fails, keep the phone unlocked and on the same network, or use USB |

@@ -273,6 +273,9 @@ struct Worker {
     cmd_tx: mpsc::UnboundedSender<Cmd>,
     failed_at: HashMap<String, Instant>,
     syslog: Option<tokio::task::AbortHandle>,
+    /// Failed sign-ins in a row, and when automatic sign-ins may try again.
+    login_failures: u32,
+    login_retry_at: Option<Instant>,
 }
 
 impl Worker {
@@ -286,6 +289,8 @@ impl Worker {
             cmd_tx,
             failed_at: HashMap::new(),
             syslog: None,
+            login_failures: 0,
+            login_retry_at: None,
         }
     }
 
@@ -331,13 +336,56 @@ impl Worker {
         let prompter = Arc::new(GuiPrompter {
             out: self.out.clone(),
         });
-        match account::login_saved(&self.paths, &mut self.config, prompter).await? {
+        let result = account::login_saved(&self.paths, &mut self.config, prompter).await;
+        self.note_login_result(result.as_ref().map(|_| ()));
+        match result? {
             Some(session) => {
                 self.set_session(session);
                 Ok(true)
             }
             None => Ok(false),
         }
+    }
+
+    /// Track failed sign-ins so automatic ones back off instead of hammering Apple, which
+    /// answers a burst of logins by refusing them (HTTP 503) for a while.
+    fn note_login_result(&mut self, result: Result<(), &anyhow::Error>) {
+        match result {
+            Ok(()) => {
+                self.login_failures = 0;
+                self.login_retry_at = None;
+            }
+            // A changed password needs the user, not a timer
+            Err(e) if e.is::<account::SavedPasswordRejected>() => {}
+            Err(e) => {
+                self.login_failures += 1;
+                let delay = account::login_retry_delay(e, self.login_failures);
+                self.login_retry_at = Some(Instant::now() + delay);
+                // Re-check due apps as soon as the wait is over
+                let cmd = self.cmd_tx.clone();
+                tokio::spawn(async move {
+                    tokio::time::sleep(delay).await;
+                    let _ = cmd.send(Cmd::PeriodicCheck);
+                });
+                let at =
+                    chrono::Local::now() + chrono::Duration::from_std(delay).unwrap_or_default();
+                self.out.send(Event::Log(format!(
+                    "AutoRefresh will try signing in again at {} (or sign in yourself sooner).",
+                    at.format("%H:%M")
+                )));
+            }
+        }
+    }
+
+    /// Whether automatic sign-ins are waiting after a failure.
+    fn login_paused(&self) -> bool {
+        self.login_retry_at.is_some_and(|t| Instant::now() < t)
+    }
+
+    fn needs_login(&self) -> bool {
+        self.session
+            .as_ref()
+            .is_none_or(|s| s.age() > SESSION_MAX_AGE)
     }
 
     fn login_failed(&mut self, e: anyhow::Error) {
@@ -445,11 +493,7 @@ impl Worker {
     /// A logged-in session, signing in again with the saved password when there's none or
     /// it's getting old.
     async fn ensure_session(&mut self) -> Result<&mut Session> {
-        if self
-            .session
-            .as_ref()
-            .is_none_or(|s| s.age() > SESSION_MAX_AGE)
-        {
+        if self.needs_login() {
             self.session = None;
             match self.login_saved().await {
                 Ok(true) => {}
@@ -467,6 +511,12 @@ impl Worker {
     }
 
     async fn login(&mut self, apple_id: String, password: String) -> Result<()> {
+        let result = self.login_inner(apple_id, password).await;
+        self.note_login_result(result.as_ref().map(|_| ()));
+        result
+    }
+
+    async fn login_inner(&mut self, apple_id: String, password: String) -> Result<()> {
         let saved = if password.is_empty() {
             Some(
                 credentials::get_password(&apple_id)?
@@ -515,6 +565,12 @@ impl Worker {
         let pending =
             install::pending_refreshes(&self.paths, apple_id.as_deref(), &devices, filter)?;
         if pending.is_empty() {
+            return Ok(());
+        }
+        // Waiting after a failed sign-in: try again when the timer runs out, not on every
+        // reconnect (that's what got Apple to refuse in the first place)
+        if self.needs_login() && self.login_paused() {
+            tracing::info!("AutoRefresh skipped: waiting before signing in again");
             return Ok(());
         }
         let names: Vec<&str> = pending.iter().map(|a| a.name.as_str()).collect();

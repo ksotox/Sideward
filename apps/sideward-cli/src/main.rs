@@ -973,6 +973,8 @@ async fn cmd_daemon(
     println!("Press Ctrl+C to stop.");
 
     let mut failed_at: HashMap<String, Instant> = HashMap::new();
+    let mut login_failures = 0u32;
+    let mut login_retry_at: Option<Instant> = None;
     let mut periodic = tokio::time::interval(Duration::from_secs(interval_hours.max(1) * 3600));
     loop {
         let devices = tokio::select! {
@@ -1007,10 +1009,25 @@ async fn cmd_daemon(
             continue;
         }
         if session.as_ref().is_none_or(|s| s.age() > SESSION_MAX_AGE) {
+            // After a failed sign-in, wait instead of logging in on every reconnect: Apple
+            // answers a burst of logins by refusing them (HTTP 503) for a while
+            if login_retry_at.is_some_and(|t| Instant::now() < t) {
+                continue;
+            }
             session = match login(ctx, account, false).await {
-                Ok(s) => Some(s),
+                Ok(s) => {
+                    login_failures = 0;
+                    login_retry_at = None;
+                    Some(s)
+                }
                 Err(e) => {
-                    eprintln!("Sign-in failed, will retry later: {e:#}");
+                    login_failures += 1;
+                    let delay = account::login_retry_delay(&e, login_failures);
+                    login_retry_at = Some(Instant::now() + delay);
+                    eprintln!(
+                        "Sign-in failed; trying again in {} min: {e:#}",
+                        delay.as_secs() / 60
+                    );
                     None
                 }
             };
