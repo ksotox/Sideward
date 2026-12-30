@@ -90,6 +90,20 @@ impl std::fmt::Display for SavedPasswordRejected {
 
 impl std::error::Error for SavedPasswordRejected {}
 
+/// Apple's sign-in server refused for now (HTTP 503/429).
+pub fn is_apple_busy(e: &anyhow::Error) -> bool {
+    anisette::is_apple_busy_message(&format!("{e:#}"))
+}
+
+/// How long automatic sign-ins (AutoRefresh, `daemon`) wait after `failures` failed attempts
+/// in a row. Apple answers a burst of logins by refusing them for a while, so back off hard
+/// when it says it's busy, and doubling each time.
+pub fn login_retry_delay(e: &anyhow::Error, failures: u32) -> std::time::Duration {
+    let base_minutes: u64 = if is_apple_busy(e) { 30 } else { 5 };
+    let factor = 1u64 << failures.saturating_sub(1).min(4);
+    std::time::Duration::from_secs((base_minutes * factor).min(4 * 60) * 60)
+}
+
 /// Apple's "incorrect Apple ID or password" error.
 pub fn is_wrong_password(e: &anyhow::Error) -> bool {
     format!("{e:#}").contains("-22406")
@@ -294,7 +308,7 @@ async fn login_with_server(
     let storage_dir = paths.anisette_dir(server);
     std::fs::create_dir_all(&storage_dir)?;
 
-    let provider = RemoteV3AnisetteProvider::default()
+    let provider = RemoteV3AnisetteProvider::default_provider()
         .anyhow()?
         .set_url(server)
         .set_serial_number("0".to_string())
@@ -394,5 +408,24 @@ impl Session {
             .delete_app_id(&team, app_id_id, None)
             .await
             .anyhow()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn backs_off_harder_when_apple_is_busy() {
+        let busy = anyhow::anyhow!(
+            "grandslam: HTTP status server error (503 Service Temporarily Unavailable)"
+        );
+        let other = anyhow::anyhow!("Couldn't reach the anisette server");
+        let mins = |d: std::time::Duration| d.as_secs() / 60;
+        assert_eq!(mins(login_retry_delay(&busy, 1)), 30);
+        assert_eq!(mins(login_retry_delay(&busy, 2)), 60);
+        assert_eq!(mins(login_retry_delay(&busy, 9)), 240, "capped at 4 hours");
+        assert_eq!(mins(login_retry_delay(&other, 1)), 5);
+        assert!(is_apple_busy(&busy) && !is_apple_busy(&other));
     }
 }

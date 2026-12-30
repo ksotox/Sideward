@@ -22,7 +22,7 @@ serde_json.workspace = true
 plist.workspace = true
 tracing.workspace = true
 rustls.workspace = true
-rootcause = "0.12"
+rootcause = "0.13"
 zip = { version = "8.3", default-features = false, features = ["deflate"] }
 mdns-sd = "0.21"
 directories = "6"

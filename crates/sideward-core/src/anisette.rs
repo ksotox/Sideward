@@ -7,6 +7,7 @@
 /// `(url, label, reliable)`.
 pub const SERVERS: &[(&str, &str, bool)] = &[
     ("https://mac-ani.jkcoxson.com", "Jkcoxson (Mac)", true),
+    ("https://ani.iloader.app", "iloader (Mac)", true),
     ("https://new.ani.sidestore.io", "SideStore (Mac)", true),
     ("https://ani3.stikstore.app", "StikStore (Mac)", true),
     // Windows-emulating servers work roughly half the time and don't support SMS 2FA
@@ -56,6 +57,15 @@ pub fn is_anisette_related(message: &str) -> bool {
     MARKERS.iter().any(|m| lower.contains(m))
 }
 
+/// Apple's sign-in server refused for now (HTTP 503 or 429). Retrying soon only prolongs it.
+pub fn is_apple_busy_message(message: &str) -> bool {
+    let lower = message.to_lowercase();
+    lower.contains("service temporarily unavailable")
+        || lower.contains("too many requests")
+        || ((lower.contains("grandslam") || lower.contains("gsa.apple.com"))
+            && (lower.contains("503") || lower.contains("429")))
+}
+
 /// Human hint for well-known Apple auth errors.
 pub fn hint_for_error(message: &str) -> Option<&'static str> {
     if message.contains("-22406") {
@@ -72,6 +82,10 @@ pub fn hint_for_error(message: &str) -> Option<&'static str> {
         )
     } else if message.contains("-20209") {
         Some("This Apple ID is locked. Unlock it at iforgot.apple.com.")
+    } else if is_apple_busy_message(message) {
+        Some(
+            "Apple's sign-in server is busy or is limiting sign-ins from this computer. Wait at least 30 minutes before signing in again: each retry restarts the wait.",
+        )
     } else {
         None
     }
@@ -99,6 +113,21 @@ mod tests {
         assert_eq!(
             fallback_order("x.example", false),
             vec!["https://x.example"]
+        );
+    }
+
+    #[test]
+    fn detects_apple_throttling() {
+        let busy = "Failed to log in to Apple ID: Failed to send initial login request: Received error response from grandslam: HTTP status server error (503 Service Temporarily Unavailable) for url (https://gsa.apple.com/grandslam/GsService2)";
+        assert!(is_apple_busy_message(busy));
+        assert!(hint_for_error(busy).unwrap().contains("30 minutes"));
+        assert!(is_apple_busy_message("HTTP 429 Too Many Requests"));
+        assert!(!is_apple_busy_message(
+            "Auth error -22406: Incorrect password"
+        ));
+        assert!(
+            !is_anisette_related(busy),
+            "a busy Apple server isn't fixed by another anisette server"
         );
     }
 
