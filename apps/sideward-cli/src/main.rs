@@ -337,8 +337,9 @@ struct AppOptionArgs {
     /// Register a separate App ID for each extension
     #[arg(long)]
     register_extensions: bool,
-    /// Request the increased memory limit entitlement
-    #[arg(long)]
+    /// No longer needed: capabilities the app's entitlements ask for (increased memory limit
+    /// included) are enabled automatically. Accepted so old scripts keep working.
+    #[arg(long, hide = true)]
     increased_memory_limit: bool,
 }
 

@@ -643,10 +643,6 @@ impl SidewardApp {
                     &mut self.options.register_extensions,
                     "Register separate App IDs for extensions",
                 );
-                ui.checkbox(
-                    &mut self.options.increased_memory_limit,
-                    "Increased memory limit",
-                );
                 ui.separator();
                 ui.horizontal(|ui| {
                     ui.label("Tweaks");

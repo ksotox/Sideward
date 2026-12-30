@@ -146,7 +146,6 @@ impl Session {
             .sign_app(
                 prepared.app_dir.clone(),
                 Some(team),
-                options.increased_memory_limit,
                 Some(move |f: f32| {
                     p(Progress::Fraction(f));
                     std::future::ready(())

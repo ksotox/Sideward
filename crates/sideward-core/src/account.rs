@@ -308,7 +308,7 @@ async fn login_with_server(
     let storage_dir = paths.anisette_dir(server);
     std::fs::create_dir_all(&storage_dir)?;
 
-    let provider = RemoteV3AnisetteProvider::default()
+    let provider = RemoteV3AnisetteProvider::default_provider()
         .anyhow()?
         .set_url(server)
         .set_serial_number("0".to_string())

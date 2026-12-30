@@ -7,6 +7,7 @@
 /// `(url, label, reliable)`.
 pub const SERVERS: &[(&str, &str, bool)] = &[
     ("https://mac-ani.jkcoxson.com", "Jkcoxson (Mac)", true),
+    ("https://ani.iloader.app", "iloader (Mac)", true),
     ("https://new.ani.sidestore.io", "SideStore (Mac)", true),
     ("https://ani3.stikstore.app", "StikStore (Mac)", true),
     // Windows-emulating servers work roughly half the time and don't support SMS 2FA

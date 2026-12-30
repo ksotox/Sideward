@@ -85,7 +85,6 @@ sideward install YouTube.ipa \
 | `--remove-extensions`, `--remove-watch` | Delete `PlugIns`/`Extensions` or `Watch` |
 | `--inject PATH` | Copy into `Frameworks/` and add a load command; `.deb` packages are unpacked and their dylibs, frameworks, and bundles injected; references to `/Library/Frameworks/...` and `/usr/lib/...` are re-pointed at `@rpath` |
 | `--register-extensions` | A separate App ID per extension (default: reuse the main one, which saves App IDs) |
-| `--increased-memory-limit` | Add the increased-memory-limit entitlement |
 
 Tweaks built against CydiaSubstrate need a substrate framework in the app; inject ElleKit's `CydiaSubstrate.framework` alongside them. Sideward warns you when it's missing.
 

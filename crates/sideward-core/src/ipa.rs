@@ -34,7 +34,8 @@ pub struct AppOptions {
     pub inject: Vec<PathBuf>,
     /// Register a separate App ID per extension instead of reusing the main one.
     pub register_extensions: bool,
-    /// Request the increased-memory-limit entitlement (emulators, LiveContainer...).
+    /// Unused: since isideload 1.0, the capabilities an app's entitlements ask for (the increased
+    /// memory limit included) are enabled automatically. Kept so saved apps still load.
     pub increased_memory_limit: bool,
 }
 
